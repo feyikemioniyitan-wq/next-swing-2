@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>The Next Swing — Sage Intacct CAB</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F8F7F4;color:#1A1A1A}
+input,button{font-family:inherit}
+.inp{width:100%;padding:9px 12px;border:1px solid #D0CEC4;border-radius:8px;font-size:14px;outline:none;background:#fff;display:block}
+.inp:focus{border-color:#1D9E75}
+button{cursor:pointer;padding:8px 16px;border:1px solid #D0CEC4;border-radius:8px;background:#fff;font-size:13px;transition:background 0.15s}
+button:hover{background:#F1EFE8}
+.btn-primary{width:100%;padding:13px;font-size:14px;font-weight:600;background:#1D9E75;color:#fff;border:none;border-radius:8px;margin-top:6px}
+.btn-primary:disabled{background:#ccc;cursor:not-allowed}
+.btn-primary:hover:not(:disabled){background:#0F6E56}
+.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+.dot-btn{width:38px;height:38px;border-radius:50%;font-size:13px;font-weight:600;padding:0;flex-shrink:0;transition:all .12s}
+.page{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px;background:#F8F7F4}
+.inner{width:100%;max-width:560px}
+.bar-wrap{height:4px;background:#F1EFE8;border-radius:2px;margin-top:8px;overflow:hidden}
+.bar{height:100%;border-radius:2px;transition:width .4s}
+.tag{font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:20px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+var PHASES={
+  drive:{label:'Drive',sub:'Strategic direction & visibility',color:'#1D9E75',light:'#E1F5EE',dark:'#085041',mid:'#0F6E56',items:['Real-time financial visibility','Unified chart of accounts','Multi-entity / multi-dim reporting','CFO & board-ready dashboards']},
+  fairway:{label:'Fairway',sub:'Operational execution & control',color:'#378ADD',light:'#E6F1FB',dark:'#0C447C',mid:'#185FA5',items:['AP / AR automation','Month-end workflow efficiency','Cross-team budget visibility','Audit trail & compliance controls']},
+  putt:{label:'Putt',sub:'Close, forecast & outcomes',color:'#BA7517',light:'#FAEEDA',dark:'#633806',mid:'#854F0B',items:['Days to close the books','Rolling forecast accuracy','Scenario & what-if planning','Board reporting confidence']}
+};
+var RATINGS=['','In the rough','Behind','On track','Good lie','Tour ready'];
+var KEY='nxs_v1';
+var state={mode:null,step:'intro',name:'',org:'',scores:{drive:[0,0,0,0],fairway:[0,0,0,0],putt:[0,0,0,0]},submissions:[]};
+
+function avg(arr){var f=arr.filter(function(v){return v>0});return f.length?f.reduce(function(a,b){return a+b},0)/f.length:null}
+
+function getResult(s){
+  if(s===null)return null;
+  if(s>=4.2)return{label:'Tour-ready team',color:'#1D9E75',desc:'Elite level — sustain and unlock the next layer of performance.'};
+  if(s>=3.2)return{label:'Solid player',color:'#378ADD',desc:'Strong fundamentals. One focused phase improvement changes the round.'};
+  if(s>=2.0)return{label:'Working on the game',color:'#BA7517',desc:'Gaps are costing capacity. Automation and efficiency are the biggest levers.'};
+  return{label:'Time for a lesson',color:'#A32D2D',desc:'Start with the Drive phase — visibility unlocks everything else.'};
+}
+
+function loadSubs(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return[]}}
+function saveSub(sub){try{var e=loadSubs();e.push(sub);localStorage.setItem(KEY,JSON.stringify(e))}catch(e){}}
+
+function h(tag,attrs,children){
+  var el=document.createElement(tag);
+  if(attrs)Object.keys(attrs).forEach(function(k){
+    if(k==='style'&&typeof attrs[k]==='object'){Object.assign(el.style,attrs[k]);}
+    else if(k.startsWith('on')){el.addEventListener(k.slice(2).toLowerCase(),attrs[k]);}
+    else if(k==='className'){el.className=attrs[k];}
+    else{el.setAttribute(k,attrs[k]);}
+  });
+  if(children){
+    (Array.isArray(children)?children:[children]).forEach(function(c){
+      if(c==null||c===false)return;
+      el.appendChild(typeof c==='string'?document.createTextNode(c):c);
+    });
+  }
+  return el;
+}
+
+function render(){
+  var app=document.getElementById('app');
+  app.innerHTML='';
+  if(!state.mode){app.appendChild(renderLanding());return;}
+  if(state.mode==='attendee'){app.appendChild(renderAttendee());return;}
+  app.appendChild(renderFacilitator());
+}
+
+function renderLanding(){
+  return h('div',{style:{minHeight:'100vh',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',background:'#F8F7F4',padding:'24px'}},[
+    h('div',{style:{maxWidth:'380px',width:'100%',textAlign:'center'}},[
+      h('div',{style:{fontSize:'28px',fontWeight:'700',marginBottom:'6px'}},'The Next Swing'),
+      h('div',{style:{fontSize:'13px',color:'#6B6B6B',marginBottom:'36px'}},'Sage Intacct Customer Advisory Board'),
+      h('button',{className:'btn-primary',style:{marginBottom:'12px'},onClick:function(){state.mode='attendee';render();}},'I am an attendee →'),
+      h('button',{style:{display:'block',width:'100%',padding:'13px',fontSize:'15px',borderRadius:'10px'},onClick:function(){state.mode='facilitator';state.submissions=loadSubs();render();startPoll();}},'I am the facilitator →')
+    ])
+  ]);
+}
+
+function renderAttendee(){
+  if(state.step==='intro')return renderIntro();
+  if(state.step==='score')return renderScore();
+  return renderResult();
+}
+
+function renderIntro(){
+  var nameInp=h('input',{type:'text',className:'inp',placeholder:'e.g. Alex Johnson',value:state.name});
+  nameInp.addEventListener('input',function(){state.name=this.value;});
+  var orgInp=h('input',{type:'text',className:'inp',placeholder:'e.g. Acme Corp',value:state.org});
+  orgInp.addEventListener('input',function(){state.org=this.value;});
+  var btn=h('button',{className:'btn-primary'},'Start scorecard →');
+  btn.disabled=!state.name.trim();
+  nameInp.addEventListener('input',function(){btn.disabled=!this.value.trim();});
+  btn.addEventListener('click',function(){if(state.name.trim()){state.step='score';render();}});
+  return h('div',{className:'page'},[h('div',{className:'inner'},[
+    h('div',{style:{background:'#fff',borderRadius:'12px',overflow:'hidden',boxShadow:'0 1px 4px rgba(0,0,0,0.08)'}},[
+      h('div',{style:{background:'#1D9E75',padding:'24px'}},[
+        h('div',{style:{fontSize:'22px',fontWeight:'700',color:'#fff',marginBottom:'4px'}},'The Next Swing'),
+        h('div',{style:{fontSize:'13px',color:'#9FE1CB'}},'Sage Intacct Customer Advisory Board — Self-assessment')
+      ]),
+      h('div',{style:{padding:'24px'}},[
+        h('p',{style:{fontSize:'13px',color:'#6B6B6B',lineHeight:'1.7',marginBottom:'20px'}},'Rate your team 1-5 across 12 capabilities covering Drive, Fairway, and Putt. Your scores generate a personalised result. The facilitator will share the group aggregate after everyone submits.'),
+        h('label',{style:{fontSize:'12px',color:'#6B6B6B',display:'block',marginBottom:'5px'}},'Your name'),
+        nameInp,
+        h('label',{style:{fontSize:'12px',color:'#6B6B6B',display:'block',marginBottom:'5px',marginTop:'14px'}},'Organisation'),
+        orgInp,
+        h('div',{style:{marginTop:'24px'}},btn)
+      ])
+    ])
+  ])]);
+}
+
+function renderScore(){
+  var allRated=Object.keys(PHASES).every(function(k){return state.scores[k].every(function(v){return v>0});});
+  var cards=Object.keys(PHASES).map(function(key){
+    var ph=PHASES[key];
+    var a=avg(state.scores[key]);
+    var headerChildren=[
+      h('span',{className:'tag',style:{background:ph.light,color:ph.dark}},ph.label),
+      h('span',{style:{fontSize:'13px',fontWeight:'500'}},ph.sub)
+    ];
+    if(a!==null)headerChildren.push(h('span',{style:{marginLeft:'auto',fontWeight:'600',color:ph.color}},a.toFixed(1)));
+    var header=h('div',{style:{display:'flex',alignItems:'center',gap:'8px',marginBottom:'14px',paddingBottom:'10px',borderBottom:'1px solid #F1EFE8'}},headerChildren);
+    var rows=ph.items.map(function(item,i){
+      var dots=[1,2,3,4,5].map(function(v){
+        var filled=state.scores[key][i]>=v;
+        var btn=h('button',{className:'dot-btn',title:RATINGS[v],style:{border:'2px solid '+(filled?ph.color:'#D0CEC4'),background:filled?ph.color:'#fff',color:filled?'#fff':'#888'}},String(v));
+        btn.addEventListener('click',(function(k,idx,val){return function(){state.scores[k][idx]=state.scores[k][idx]===val?0:val;render();}})(key,i,v));
+        return btn;
+      });
+      var lbl=h('span',{style:{fontSize:'11px',color:ph.mid,marginLeft:'4px'}},state.scores[key][i]?RATINGS[state.scores[key][i]]:'');
+      return h('div',{style:{marginBottom:'14px'}},[
+        h('div',{style:{fontSize:'12px',marginBottom:'7px',lineHeight:'1.4'}},item),
+        h('div',{style:{display:'flex',gap:'7px',alignItems:'center'}},[...dots,lbl])
+      ]);
+    });
+    return h('div',{className:'card'},[header,...rows]);
+  });
+  var submitBtn=h('button',{className:'btn-primary'},allRated?'Submit my scorecard →':'Rate all 12 capabilities to submit');
+  submitBtn.disabled=!allRated;
+  submitBtn.addEventListener('click',function(){
+    if(!allRated)return;
+    var sub={name:state.name,org:state.org,scores:state.scores,ts:Date.now()};
+    saveSub(sub);state.step='result';render();
+  });
+  return h('div',{className:'page'},[h('div',{className:'inner'},[
+    h('div',{style:{marginBottom:'20px'}},[
+      h('div',{style:{fontSize:'16px',fontWeight:'600'}},'Hi '+state.name+' - rate your team'),
+      h('div',{style:{fontSize:'12px',color:'#6B6B6B',marginTop:'3px'}},'Tap a number - 1 = In the rough - 5 = Tour ready')
+    ]),
+    ...cards,
+    submitBtn
+  ])]);
+}
+
+function renderResult(){
+  var avgs=Object.keys(PHASES).map(function(k){return avg(state.scores[k]);}).filter(function(v){return v!==null;});
+  var overall=avgs.length?avgs.reduce(function(a,b){return a+b;},0)/avgs.length:null;
+  var result=getResult(overall);
+  var pCards=Object.keys(PHASES).map(function(k){
+    var ph=PHASES[k];var a=avg(state.scores[k]);
+    return h('div',{style:{background:'#F8F7F4',borderRadius:'8px',padding:'12px'}},[
+      h('div',{style:{fontSize:'11px',color:'#6B6B6B',marginBottom:'3px'}},ph.label),
+      h('div',{style:{fontSize:'20px',fontWeight:'600',color:ph.color}},a!==null?a.toFixed(1):'--'),
+      h('div',{className:'bar-wrap'},[h('div',{className:'bar',style:{width:a?(Math.round((a/5)*100)+'%'):'0%',background:ph.color}})])
+    ]);
+  });
+  return h('div',{className:'page'},[h('div',{className:'inner'},[
+    h('div',{style:{background:'#fff',borderRadius:'12px',overflow:'hidden',boxShadow:'0 1px 4px rgba(0,0,0,0.08)'}},[
+      h('div',{style:{background:result.color,padding:'24px'}},[
+        h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,0.75)',marginBottom:'6px',textTransform:'uppercase',letterSpacing:'0.8px'}},'Your result'),
+        h('div',{style:{fontSize:'24px',fontWeight:'700',color:'#fff',marginBottom:'6px'}},result.label),
+        h('div',{style:{fontSize:'13px',color:'rgba(255,255,255,0.88)',lineHeight:'1.6'}},result.desc)
+      ]),
+      h('div',{style:{padding:'24px'}},[
+        h('div',{style:{fontSize:'13px',color:'#6B6B6B',marginBottom:'16px'}},['Overall: ',h('span',{style:{fontSize:'28px',fontWeight:'700',color:'#1A1A1A'}},overall.toFixed(1)),' / 5']),
+        h('div',{className:'grid3'},pCards),
+        h('div',{style:{background:'#F8F7F4',borderRadius:'8px',padding:'14px',fontSize:'13px',color:'#6B6B6B',lineHeight:'1.6'}},'Your score has been submitted. Watch the facilitator screen for the group results.')
+      ])
+    ])
+  ])]);
+}
+
+function renderFacilitator(){
+  var subs=state.submissions;
+  var keys=Object.keys(PHASES);
+  function gAvg(phase,idx){var v=subs.map(function(s){return s.scores[phase][idx];}).filter(function(v){return v>0;});return v.length?v.reduce(function(a,b){return a+b;},0)/v.length:null;}
+  function pAvg(phase){var a=PHASES[phase].items.map(function(_,i){return gAvg(phase,i);}).filter(function(v){return v!==null;});return a.length?a.reduce(function(a,b){return a+b;},0)/a.length:null;}
+  var allAvgs=keys.map(function(k){return pAvg(k);}).filter(function(v){return v!==null;});
+  var overall=allAvgs.length?allAvgs.reduce(function(a,b){return a+b;},0)/allAvgs.length:null;
+  var counts={'Tour-ready team':0,'Solid player':0,'Working on the game':0,'Time for a lesson':0};
+  subs.forEach(function(s){var a=keys.map(function(k){return avg(s.scores[k]);}).filter(function(v){return v!==null;});if(!a.length)return;var r=getResult(a.reduce(function(x,y){return x+y;},0)/a.length);if(r)counts[r.label]++;});
+
+  var summaryCards=[{label:'Overall',val:overall,color:'#444441'}].concat(keys.map(function(k){return{label:PHASES[k].label,val:pAvg(k),color:PHASES[k].color};})).map(function(c){
+    return h('div',{style:{background:'#fff',borderRadius:'10px',padding:'14px',boxShadow:'0 1px 3px rgba(0,0,0,0.06)'}},[
+      h('div',{style:{fontSize:'11px',color:'#6B6B6B',marginBottom:'4px'}},c.label),
+      h('div',{style:{fontSize:'26px',fontWeight:'700',color:c.val!==null?c.color:'#ccc'}},c.val!==null?c.val.toFixed(1):'--'),
+      h('div',{className:'bar-wrap'},[h('div',{className:'bar',style:{width:c.val?(Math.round((c.val/5)*100)+'%'):'0%',background:c.color}})])
+    ]);
+  });
+
+  var phaseCards=keys.map(function(key){
+    var ph=PHASES[key];
+    var rows=ph.items.map(function(item,i){
+      var a=gAvg(key,i);
+      return h('div',{style:{display:'flex',alignItems:'center',gap:'12px',marginBottom:'10px'}},[
+        h('div',{style:{fontSize:'12px',width:'220px',flexShrink:'0',lineHeight:'1.4'}},item),
+        h('div',{style:{flex:'1',height:'10px',background:'#F1EFE8',borderRadius:'5px',overflow:'hidden'}},[h('div',{style:{height:'100%',width:a?(Math.round((a/5)*100)+'%'):'0%',background:ph.color,borderRadius:'5px',transition:'width .5s'}})]),
+        h('div',{style:{fontSize:'13px',fontWeight:'600',color:a?ph.color:'#ccc',width:'32px',textAlign:'right',flexShrink:'0'}},a?a.toFixed(1):'--')
+      ]);
+    });
+    var hdrChildren=[
+      h('span',{className:'tag',style:{background:ph.light,color:ph.dark}},ph.label),
+      h('span',{style:{fontSize:'13px',fontWeight:'500'}},ph.sub)
+    ];
+    if(pAvg(key)!==null)hdrChildren.push(h('span',{style:{marginLeft:'auto',fontWeight:'600',color:ph.color}},pAvg(key).toFixed(1)+' / 5'));
+    return h('div',{className:'card'},[h('div',{style:{display:'flex',alignItems:'center',gap:'8px',marginBottom:'14px',paddingBottom:'10px',borderBottom:'1px solid #F1EFE8'}},hdrChildren),...rows]);
+  });
+
+  var distRows=[{label:'Tour-ready team',color:'#1D9E75'},{label:'Solid player',color:'#378ADD'},{label:'Working on the game',color:'#BA7517'},{label:'Time for a lesson',color:'#A32D2D'}].map(function(r){
+    var c=counts[r.label];var p=subs.length?Math.round((c/subs.length)*100):0;
+    return h('div',{style:{display:'flex',alignItems:'center',gap:'10px',marginBottom:'10px'}},[
+      h('div',{style:{fontSize:'12px',width:'170px',flexShrink:'0'}},r.label),
+      h('div',{style:{flex:'1',height:'8px',background:'#F1EFE8',borderRadius:'4px',overflow:'hidden'}},[h('div',{style:{height:'100%',width:(p+'%'),background:r.color,borderRadius:'4px',transition:'width .5s'}})]),
+      h('div',{style:{fontSize:'12px',color:'#6B6B6B',width:'60px',textAlign:'right',flexShrink:'0'}},c+' ('+p+'%)')
+    ]);
+  });
+
+  var respondents=subs.map(function(s,i){
+    var a=keys.map(function(k){return avg(s.scores[k]);}).filter(function(v){return v!==null;});
+    var o=a.length?a.reduce(function(x,y){return x+y;},0)/a.length:null;
+    var r=getResult(o);
+    var initials=s.name.split(' ').map(function(w){return w[0];}).join('').slice(0,2).toUpperCase();
+    var rowChildren=[
+      h('div',{style:{width:'34px',height:'34px',borderRadius:'50%',background:'#F1EFE8',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'11px',fontWeight:'600',color:'#6B6B6B',flexShrink:'0',marginRight:'10px'}},initials),
+      h('div',{style:{flex:'1'}},[h('div',{style:{fontSize:'13px',fontWeight:'500'}},s.name),h('div',{style:{fontSize:'11px',color:'#6B6B6B'}},s.org)])
+    ];
+    if(o!==null)rowChildren.push(h('div',{style:{fontSize:'12px',fontWeight:'600',color:r&&r.color}},o.toFixed(1)+' - '+(r&&r.label)));
+    return h('div',{style:{display:'flex',alignItems:'center',padding:'10px 16px',borderBottom:i<subs.length-1?'1px solid #F8F7F4':'none'}},rowChildren);
+  });
+
+  var clearBtn=h('button',{style:{fontSize:'12px',color:'#6B6B6B'}},'Reset session');
+  clearBtn.addEventListener('click',function(){try{localStorage.removeItem(KEY);}catch(e){}state.submissions=[];render();});
+
+  var content=!subs.length?
+    h('div',{className:'card',style:{padding:'48px',textAlign:'center'}},[
+      h('div',{style:{fontSize:'15px',fontWeight:'600',marginBottom:'8px'}},'Waiting for submissions'),
+      h('div',{style:{fontSize:'13px',color:'#6B6B6B'}},'Share the link with attendees. Results appear here as people submit.')
+    ]):
+    h('div',null,[
+      h('div',{className:'grid4'},summaryCards),
+      ...phaseCards,
+      h('div',{className:'card'},[h('div',{style:{fontSize:'13px',fontWeight:'600',marginBottom:'14px'}},'Group result distribution'),...distRows]),
+      h('div',{style:{background:'#fff',borderRadius:'12px',overflow:'hidden',boxShadow:'0 1px 3px rgba(0,0,0,0.06)'}},[
+        h('div',{style:{padding:'12px 16px',borderBottom:'1px solid #F1EFE8',fontSize:'12px',fontWeight:'600',color:'#6B6B6B'}},'Respondents ('+subs.length+')'),
+        ...respondents
+      ])
+    ]);
+
+  return h('div',{style:{minHeight:'100vh',background:'#F8F7F4',padding:'24px 16px'}},[
+    h('div',{style:{maxWidth:'800px',margin:'0 auto'}},[
+      h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px'}},[
+        h('div',null,[h('div',{style:{fontSize:'20px',fontWeight:'700'}},'Live group results'),h('div',{style:{fontSize:'13px',color:'#6B6B6B',marginTop:'2px'}},subs.length+' response'+(subs.length!==1?'s':'')+' received')]),
+        clearBtn
+      ]),
+      content
+    ])
+  ]);
+}
+
+var pollTimer=null;
+function startPoll(){
+  if(pollTimer)return;
+  pollTimer=setInterval(function(){
+    var fresh=loadSubs();
+    if(fresh.length!==state.submissions.length){state.submissions=fresh;render();}
+  },2000);
+}
+
+render();
+</script>
+</body>
+</html>
